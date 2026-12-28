@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GRAVITY TETHER | 重力繩索</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070e;
+      color: #f8fafc;
+      font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .glass-panel {
+      background: rgba(10, 14, 26, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 243, 255, 0.22);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glow-p1 {
+      color: #00f3ff;
+      text-shadow: 0 0 12px rgba(0, 243, 255, 0.8), 0 0 28px rgba(0, 243, 255, 0.35);
+    }
+
+    .glow-p2 {
+      color: #ff007f;
+      text-shadow: 0 0 12px rgba(255, 0, 127, 0.8), 0 0 28px rgba(255, 0, 127, 0.35);
+    }
+
+    .glow-gold {
+      color: #ffe600;
+      text-shadow: 0 0 12px rgba(255, 230, 0, 0.75);
+    }
+
+    .neon-btn {
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(255, 0, 127, 0.2));
+      border: 1px solid rgba(0, 243, 255, 0.7);
+      box-shadow: 0 0 24px rgba(0, 243, 255, 0.28), inset 0 0 14px rgba(255, 0, 127, 0.18);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    .neon-btn:hover {
+      transform: translateY(-2px) scale(1.03);
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.34), rgba(255, 0, 127, 0.34));
+      box-shadow: 0 0 36px rgba(0, 243, 255, 0.5), 0 0 24px rgba(255, 0, 127, 0.35);
+    }
+
+    .neon-btn:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .key-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #f8fafc;
+    }
+
+    .vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 52%, rgba(2, 4, 10, 0.72) 100%);
+      z-index: 5;
+    }
+
+    .hp-pip {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      transition: all 0.2s ease;
+    }
+    .hp-pip.p1-on {
+      background: #00f3ff;
+      box-shadow: 0 0 10px #00f3ff, 0 0 18px rgba(0, 243, 255, 0.6);
+    }
+    .hp-pip.p2-on {
+      background: #ff007f;
+      box-shadow: 0 0 10px #ff007f, 0 0 18px rgba(255, 0, 127, 0.6);
+    }
+    .hp-pip.off {
+      background: rgba(255, 255, 255, 0.12);
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body class="relative overflow-hidden">
+
+  <!-- Fullscreen Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+  <div class="vignette"></div>
+
+  <!-- Top-Right Mute Button -->
+  <button
+    id="muteBtn"
+    aria-label="切換音效"
+    class="fixed top-4 right-4 z-40 flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold tracking-wider glass-panel text-slate-200 hover:text-cyan-300 hover:border-cyan-400/50 transition cursor-pointer"
+  >
+    <span id="muteIcon">🔊</span>
+    <span id="muteLabel">音效開</span>
+  </button>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between px-4 pt-3 sm:px-8 sm:pt-5 hidden">
+    <!-- P1 Status -->
+    <div class="flex flex-col gap-1.5 glass-panel rounded-2xl px-4 py-2.5 min-w-[130px] sm:min-w-[170px] border-cyan-400/35">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-xs font-extrabold tracking-widest glow-p1">P1</span>
+        <div id="p1Hp" class="flex gap-1.5">
+          <span class="hp-pip p1-on"></span>
+          <span class="hp-pip p1-on"></span>
+          <span class="hp-pip p1-on"></span>
+        </div>
+      </div>
+      <div class="flex items-baseline justify-between gap-2">
+        <span id="p1Score" class="text-2xl sm:text-3xl font-black tabular-nums glow-p1 leading-none">0</span>
+        <span id="p1Dash" class="text-[10px] font-bold tracking-wider text-cyan-300/80">瞬衝就緒</span>
+      </div>
+    </div>
+
+    <!-- Center Timer & Combo -->
+    <div class="flex flex-col items-center gap-1 pt-0.5">
+      <div class="glass-panel rounded-2xl px-5 py-2 text-center border-white/15">
+        <div class="text-[10px] uppercase tracking-[0.25em] text-slate-400 leading-none mb-1">剩餘時間</div>
+        <div id="timerEl" class="text-2xl sm:text-3xl font-black tabular-nums text-white leading-none">60</div>
+      </div>
+      <div id="comboBadge" class="text-[11px] font-bold tracking-widest glow-gold opacity-0 transition-opacity duration-200">
+        COMBO x1
+      </div>
+    </div>
+
+    <!-- P2 Status (padded right on small screens for mute button) -->
+    <div class="flex flex-col gap-1.5 glass-panel rounded-2xl px-4 py-2.5 min-w-[130px] sm:min-w-[170px] border-pink-500/35 mr-0 sm:mr-24 mt-10 sm:mt-0">
+      <div class="flex items-center justify-between gap-3">
+        <div id="p2Hp" class="flex gap-1.5">
+          <span class="hp-pip p2-on"></span>
+          <span class="hp-pip p2-on"></span>
+          <span class="hp-pip p2-on"></span>
+        </div>
+        <span class="text-xs font-extrabold tracking-widest glow-p2">P2</span>
+      </div>
+      <div class="flex items-baseline justify-between gap-2">
+        <span id="p2Dash" class="text-[10px] font-bold tracking-wider text-pink-300/80">瞬衝就緒</span>
+        <span id="p2Score" class="text-2xl sm:text-3xl font-black tabular-nums glow-p2 leading-none">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-xl w-full p-6 sm:p-9 text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/15 text-[11px] tracking-[0.26em] text-cyan-300 mb-3">
+        2-PLAYER PHYSICS ARENA
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white mb-1">
+        <span class="glow-p1">GRAVITY</span> <span class="glow-p2">TETHER</span>
+      </h1>
+      <p class="text-xs sm:text-sm tracking-[0.34em] text-slate-300 mb-6">重力繩索 • 雙人對戰</p>
+
+      <!-- Dual Player Key Controls -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-left mb-6">
+        <div class="rounded-2xl p-4 bg-cyan-950/35 border border-cyan-400/35">
+          <div class="text-xs font-extrabold tracking-widest glow-p1 mb-2">P1 • 青藍核心</div>
+          <div class="text-xs text-slate-200 flex items-center gap-1.5 mb-2">
+            移動：
+            <span class="key-badge">W</span>
+            <span class="key-badge">A</span>
+            <span class="key-badge">S</span>
+            <span class="key-badge">D</span>
+          </div>
+          <div class="text-xs text-slate-200 flex items-center gap-1.5">
+            瞬衝拉扯：<span class="key-badge">Left Shift</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl p-4 bg-pink-950/35 border border-pink-500/35">
+          <div class="text-xs font-extrabold tracking-widest glow-p2 mb-2">P2 • 桃紅核心</div>
+          <div class="text-xs text-slate-200 flex items-center gap-1.5 mb-2">
+            移動：
+            <span class="key-badge">↑</span>
+            <span class="key-badge">←</span>
+            <span class="key-badge">↓</span>
+            <span class="key-badge">→</span>
+          </div>
+          <div class="text-xs text-slate-200 flex items-center gap-1.5">
+            瞬衝拉扯：<span class="key-badge">Enter</span> 或 <span class="key-badge">Space</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rules -->
+      <div class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-[11px] sm:text-xs text-slate-300 mb-7">
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ffe600] shadow-[0_0_8px_#ffe600]"></span> 身體或繩索掃過水晶得分</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ff2a5f] shadow-[0_0_8px_#ff2a5f]"></span> 甩尾把對手拉向地雷扣血</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span> 60 秒 / 3 滴血結算</span>
+      </div>
+
+      <button id="startBtn" class="neon-btn w-full py-3.5 rounded-2xl text-base font-black tracking-[0.22em] text-white cursor-pointer">
+        開始對戰
+      </button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameOverOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 hidden">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-7 sm:p-9 text-center">
+      <div class="text-[11px] tracking-[0.28em] text-slate-400 uppercase mb-2">MATCH COMPLETE</div>
+      <h2 id="winnerTitle" class="text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-p1">P1 WIN</h2>
+      <p id="winnerReason" class="text-xs sm:text-sm text-slate-300 mb-7">對手能量耗盡！</p>
+
+      <div class="grid grid-cols-2 gap-3.5 mb-7">
+        <div class="rounded-2xl py-4 px-3 bg-cyan-950/35 border border-cyan-400/35">
+          <div class="text-xs font-bold tracking-widest glow-p1 mb-1">P1 分數</div>
+          <div id="finalP1Score" class="text-3xl font-black tabular-nums text-white">0</div>
+        </div>
+        <div class="rounded-2xl py-4 px-3 bg-pink-950/35 border border-pink-500/35">
+          <div class="text-xs font-bold tracking-widest glow-p2 mb-1">P2 分數</div>
+          <div id="finalP2Score" class="text-3xl font-black tabular-nums text-white">0</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" class="neon-btn w-full py-3.5 rounded-2xl text-base font-black tracking-[0.22em] text-white cursor-pointer">
+        再玩一次
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * GRAVITY TETHER (重力繩索)
+     * 2-Player Local Physics Arena Game
+     */
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resize() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // --- UI References ---
+      const hud = document.getElementById('hud');
+      const p1ScoreEl = document.getElementById('p1Score');
+      const p2ScoreEl = document.getElementById('p2Score');
+      const p1HpEl = document.getElementById('p1Hp');
+      const p2HpEl = document.getElementById('p2Hp');
+      const p1DashEl = document.getElementById('p1Dash');
+      const p2DashEl = document.getElementById('p2Dash');
+      const timerEl = document.getElementById('timerEl');
+      const comboBadge = document.getElementById('comboBadge');
+
+      const startOverlay = document.getElementById('startOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const startBtn = document.getElementById('startBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const winnerTitle = document.getElementById('winnerTitle');
+      const winnerReason = document.getElementById('winnerReason');
+      const finalP1Score = document.getElementById('finalP1Score');
+      const finalP2Score = document.getElementById('finalP2Score');
+
+      const muteBtn = document.getElementById('muteBtn');
+      const muteIcon = document.getElementById('muteIcon');
+      const muteLabel = document.getElementById('muteLabel');
+
+      // --- Web Audio API Synthesizer ---
+      const AudioSys = {
+        ctx: null,
+        muted: false,
+        overloadCooldown: 0,
+        init() {
+          if (this.ctx) {
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+            return;
+          }
+          try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AC();
+          } catch (e) {
+            this.ctx = null;
+          }
+        },
+        toggle() {
+          this.muted = !this.muted;
+          muteIcon.textContent = this.muted ? '🔇' : '🔊';
+          muteLabel.textContent = this.muted ? '已靜音' : '音效開';
+        },
+        playScore(combo = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const freq = 480 * Math.pow(1.07, Math.min(combo, 12));
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + 0.1);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.12, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        },
+        playDash(pitch = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220 * pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(640 * pitch, now + 0.11);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        },
+        playHit() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(850, now);
+          filter.frequency.exponentialRampToValueAtTime(140, now + 0.32);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        },
+        playOverload() {
+          if (this.muted || !this.ctx || this.overloadCooldown > 0) return;
+          this.overloadCooldown = 0.22;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(110, now);
+          osc.frequency.linearRampToValueAtTime(85, now + 0.08);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        },
+        playEnd() {
+          if (this.muted || !this.ctx) return;
+          const notes = [440, 554, 659, 880];
+          notes.forEach((n, idx) => {
+            const now = this.ctx.currentTime + idx * 0.08;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(n, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.36);
+          });
+        }
+      };
+
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        AudioSys.init();
+        AudioSys.toggle();
+      });
+
+      // --- Game Constants ---
+      const MATCH_DURATION = 60;
+      const MAX_HP = 3;
+      const PLAYER_RADIUS = 18;
+      const ACCEL = 1550;
+      const FRICTION = 0.91;
+      const MAX_SPEED = 560;
+      const DASH_IMPULSE = 640;
+      const DASH_COOLDOWN = 1.65;
+      const INVULN_TIME = 1.4;
+
+      // Tether physics
+      const TETHER_MIN_DIST = 95;   // Repulsion zone below this
+      const TETHER_WARN_DIST = 260; // Tension begins rising noticeably
+      const TETHER_MAX_DIST = 430;  // Red overload zone beyond this
+
+      // --- State ---
+      let state = 'START'; // START | PLAYING | GAMEOVER
+      let timeLeft = MATCH_DURATION;
+      let combo = 0;
+      let comboTimer = 0;
+      let shake = 0;
+      let tetherTension = 0; // 0 to 1+
+      let lastTouchId = 0;   // 1 = P1, 2 = P2 (for tether slice attribution)
+
+      let p1 = null;
+      let p2 = null;
+      let crystals = [];
+      let mines = [];
+      let particles = [];
+      let popups = [];
+
+      const keys = {};
+
+      function createPlayer(id, x, y, color) {
+        return {
+          id, x, y,
+          vx: 0, vy: 0,
+          color,
+          radius: PLAYER_RADIUS,
+          hp: MAX_HP,
+          score: 0,
+          dashCd: 0,
+          invuln: 0,
+          trail: [],
+          lastDirX: id === 1 ? 1 : -1,
+          lastDirY: 0
+        };
+      }
+
+      function spawnCrystal() {
+        const margin = 90;
+        let x, y;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          x = margin + Math.random() * Math.max(120, W - margin * 2);
+          y = margin + Math.random() * Math.max(120, H - margin * 2);
+          const nearMine = mines.some(m => Math.hypot(m.x - x, m.y - y) < m.radius + 50);
+          if (!nearMine) break;
+        }
+        crystals.push({
+          x, y,
+          radius: 11,
+          pulse: Math.random() * Math.PI * 2,
+          value: 100
+        });
+      }
+
+      function spawnMines(count) {
+        mines = [];
+        const cx = W / 2;
+        const cy = H / 2;
+        for (let i = 0; i < count; i++) {
+          const margin = 95;
+          let x = margin + Math.random() * Math.max(120, W - margin * 2);
+          let y = margin + Math.random() * Math.max(120, H - margin * 2);
+          if (Math.hypot(x - cx, y - cy) < 120) {
+            x = i % 2 === 0 ? Math.max(margin, cx - 220) : Math.min(W - margin, cx + 220);
+          }
+          mines.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 95,
+            vy: (Math.random() - 0.5) * 95,
+            radius: 18 + Math.random() * 6,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 2.2
+          });
+        }
+      }
+
+      function spawnBurst(x, y, color, count = 16, minSpd = 60, maxSpd = 240) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const spd = minSpd + Math.random() * (maxSpd - minSpd);
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            size: Math.random() * 3.5 + 1.5,
+            color,
+            life: 0.4 + Math.random() * 0.35,
+            maxLife: 0.75
+          });
+        }
+      }
+
+      function spawnPopup(x, y, text, color = '#fff') {
+        popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+      }
+
+      function triggerDash(player, inputX, inputY) {
+        if (player.dashCd > 0 || state !== 'PLAYING') return;
+        let dx = inputX;
+        let dy = inputY;
+        if (dx === 0 && dy === 0) {
+          dx = player.lastDirX;
+          dy = player.lastDirY;
+        }
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+
+        player.vx += dx * DASH_IMPULSE;
+        player.vy += dy * DASH_IMPULSE;
+        player.dashCd = DASH_COOLDOWN;
+        lastTouchId = player.id;
+        shake = Math.max(shake, 6);
+        AudioSys.playDash(player.id === 1 ? 1.1 : 0.88);
+        spawnBurst(player.x, player.y, player.color, 14, 70, 220);
+      }
+
+      // Keyboard Events
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        const wasDown = keys[e.code];
+        keys[e.code] = true;
+
+        if (!wasDown && state === 'PLAYING') {
+          if (e.code === 'ShiftLeft') {
+            const ix = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+            const iy = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+            triggerDash(p1, ix, iy);
+          } else if (e.code === 'Enter' || e.code === 'Space') {
+            const ix = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
+            const iy = (keys['ArrowDown'] ? 1 : 0) - (keys['ArrowUp'] ? 1 : 0);
+            triggerDash(p2, ix, iy);
+          }
+        } else if (!wasDown && (e.code === 'Enter' || e.code === 'Space')) {
+          if (state === 'START' || state === 'GAMEOVER') {
+            startGame();
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      // Closest point distance from point (px, py) to segment (ax, ay)-(bx, by)
+      function distToSegment(px, py, ax, ay, bx, by) {
+        const abx = bx - ax;
+        const aby = by - ay;
+        const lenSq = abx * abx + aby * aby;
+        if (lenSq === 0) return Math.hypot(px - ax, py - ay);
+        let t = ((px - ax) * abx + (py - ay) * aby) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
+      }
+
+      function updateHUD() {
+        p1ScoreEl.textContent = p1.score.toLocaleString();
+        p2ScoreEl.textContent = p2.score.toLocaleString();
+        timerEl.textContent = String(Math.ceil(Math.max(0, timeLeft)));
+
+        const p1Pips = p1HpEl.querySelectorAll('.hp-pip');
+        p1Pips.forEach((pip, idx) => {
+          pip.className = idx < p1.hp ? 'hp-pip p1-on' : 'hp-pip off';
+        });
+        const p2Pips = p2HpEl.querySelectorAll('.hp-pip');
+        p2Pips.forEach((pip, idx) => {
+          pip.className = idx < p2.hp ? 'hp-pip p2-on' : 'hp-pip off';
+        });
+
+        p1DashEl.textContent = p1.dashCd <= 0 ? '瞬衝就緒' : `冷卻 ${p1.dashCd.toFixed(1)}s`;
+        p2DashEl.textContent = p2.dashCd <= 0 ? '瞬衝就緒' : `冷卻 ${p2.dashCd.toFixed(1)}s`;
+
+        if (combo > 1) {
+          comboBadge.textContent = `COMBO x${combo}`;
+          comboBadge.style.opacity = '1';
+        } else {
+          comboBadge.style.opacity = '0';
+        }
+      }
+
+      function startGame() {
+        AudioSys.init();
+        state = 'PLAYING';
+        timeLeft = MATCH_DURATION;
+        combo = 0;
+        comboTimer = 0;
+        shake = 0;
+        lastTouchId = 0;
+
+        p1 = createPlayer(1, W * 0.32, H * 0.5, '#00f3ff');
+        p2 = createPlayer(2, W * 0.68, H * 0.5, '#ff007f');
+        crystals = [];
+        particles = [];
+        popups = [];
+
+        spawnMines(Math.min(7, Math.max(4, Math.floor((W * H) / 180000))));
+        for (let i = 0; i < 4; i++) spawnCrystal();
+
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+        hud.classList.remove('hidden');
+        updateHUD();
+      }
+
+      function finishGame(reason) {
+        state = 'GAMEOVER';
+        AudioSys.playEnd();
+        hud.classList.add('hidden');
+        gameOverOverlay.classList.remove('hidden');
+
+        finalP1Score.textContent = p1.score.toLocaleString();
+        finalP2Score.textContent = p2.score.toLocaleString();
+        winnerReason.textContent = reason;
+
+        if (p1.hp > 0 && p2.hp <= 0) {
+          winnerTitle.textContent = 'P1 WIN';
+          winnerTitle.className = 'text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-p1';
+        } else if (p2.hp > 0 && p1.hp <= 0) {
+          winnerTitle.textContent = 'P2 WIN';
+          winnerTitle.className = 'text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-p2';
+        } else if (p1.score > p2.score) {
+          winnerTitle.textContent = 'P1 WIN';
+          winnerTitle.className = 'text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-p1';
+        } else if (p2.score > p1.score) {
+          winnerTitle.textContent = 'P2 WIN';
+          winnerTitle.className = 'text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-p2';
+        } else {
+          winnerTitle.textContent = 'DRAW';
+          winnerTitle.className = 'text-3xl sm:text-5xl font-black tracking-wider mb-2 glow-gold';
+        }
+      }
+
+      startBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+
+      function damagePlayer(player, mine) {
+        if (player.invuln > 0) return;
+        player.hp = Math.max(0, player.hp - 1);
+        player.invuln = INVULN_TIME;
+        shake = 16;
+        AudioSys.playHit();
+        spawnBurst(player.x, player.y, '#ff2a5f', 26, 90, 320);
+        spawnPopup(player.x, player.y - 26, '-1 HP', '#ff2a5f');
+
+        // Knockback away from mine
+        const dx = player.x - mine.x;
+        const dy = player.y - mine.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        player.vx = (dx / dist) * 460;
+        player.vy = (dy / dist) * 460;
+
+        // Award tactical bonus to opponent
+        const opp = player.id === 1 ? p2 : p1;
+        opp.score += 150;
+        spawnPopup(opp.x, opp.y - 24, '+150 甩尾傷害', opp.color);
+
+        if (player.hp <= 0) {
+          finishGame(player.id === 1 ? 'P1 核心過載，P2 獲勝！' : 'P2 核心過載，P1 獲勝！');
+        }
+      }
+
+      function awardCrystal(crystal, owner) {
+        combo++;
+        comboTimer = 3.2;
+        const pts = crystal.value * Math.min(5, Math.max(1, Math.ceil(combo / 2)));
+        if (owner === 1) {
+          p1.score += pts;
+          spawnPopup(crystal.x, crystal.y - 12, `P1 +${pts}`, '#00f3ff');
+        } else if (owner === 2) {
+          p2.score += pts;
+          spawnPopup(crystal.x, crystal.y - 12, `P2 +${pts}`, '#ff007f');
+        } else {
+          // Tether slice splits bonus & rewards combo
+          const half = Math.round(pts * 0.6);
+          p1.score += half;
+          p2.score += half;
+          spawnPopup(crystal.x, crystal.y - 12, `繩索切割 +${pts}`, '#ffe600');
+        }
+        AudioSys.playScore(combo);
+        spawnBurst(crystal.x, crystal.y, '#ffe600', 18, 60, 230);
+        spawnCrystal();
+      }
+
+      // --- Update ---
+      function update(dt) {
+        if (AudioSys.overloadCooldown > 0) AudioSys.overloadCooldown -= dt;
+        shake = Math.max(0, shake - 32 * dt);
+
+        // Update particles & popups
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= 0.94;
+          pt.vy *= 0.94;
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pp = popups[i];
+          pp.y -= 42 * dt;
+          pp.life -= dt;
+          if (pp.life <= 0) popups.splice(i, 1);
+        }
+
+        if (state !== 'PLAYING') return;
+
+        // Timer
+        timeLeft -= dt;
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          finishGame('時間到！依分數結算勝負');
+          return;
+        }
+
+        // Combo decay
+        if (combo > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) combo = 0;
+        }
+
+        // Read inputs
+        const p1ix = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+        const p1iy = (keys['KeyS'] ? 1 : 0) - (keys['KeyW'] ? 1 : 0);
+        const p2ix = (keys['ArrowRight'] ? 1 : 0) - (keys['ArrowLeft'] ? 1 : 0);
+        const p2iy = (keys['ArrowDown'] ? 1 : 0) - (keys['ArrowUp'] ? 1 : 0);
+
+        [
+          { p: p1, ix: p1ix, iy: p1iy },
+          { p: p2, ix: p2ix, iy: p2iy }
+        ].forEach(({ p, ix, iy }) => {
+          if (ix !== 0 || iy !== 0) {
+            const len = Math.hypot(ix, iy);
+            const nx = ix / len;
+            const ny = iy / len;
+            p.vx += nx * ACCEL * dt;
+            p.vy += ny * ACCEL * dt;
+            p.lastDirX = nx;
+            p.lastDirY = ny;
+          }
+          if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+          if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+        });
+
+        // Gravity Tether Physics
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        if (dist < TETHER_MIN_DIST) {
+          // Close-range repulsion
+          const push = (TETHER_MIN_DIST - dist) * 10.5;
+          p1.vx -= nx * push * dt;
+          p1.vy -= ny * push * dt;
+          p2.vx += nx * push * dt;
+          p2.vy += ny * push * dt;
+          tetherTension = 0;
+        } else if (dist > TETHER_WARN_DIST) {
+          // Elastic spring pull
+          const stretch = dist - TETHER_WARN_DIST;
+          tetherTension = Math.min(1.4, stretch / (TETHER_MAX_DIST - TETHER_WARN_DIST));
+          const pull = stretch * 4.4;
+          p1.vx += nx * pull * dt;
+          p1.vy += ny * pull * dt;
+          p2.vx -= nx * pull * dt;
+          p2.vy -= ny * pull * dt;
+
+          if (dist > TETHER_MAX_DIST) {
+            // Hard overload snap force
+            const snap = (dist - TETHER_MAX_DIST) * 14;
+            p1.vx += nx * snap * dt;
+            p1.vy += ny * snap * dt;
+            p2.vx -= nx * snap * dt;
+            p2.vy -= ny * snap * dt;
+            shake = Math.max(shake, 3);
+            AudioSys.playOverload();
+          }
+        } else {
+          tetherTension = Math.max(0, (dist - TETHER_MIN_DIST) / (TETHER_WARN_DIST - TETHER_MIN_DIST) * 0.3);
+        }
+
+        // Integrate player positions, friction & arena bounds
+        [p1, p2].forEach((p) => {
+          const damp = Math.pow(FRICTION, dt * 60);
+          p.vx *= damp;
+          p.vy *= damp;
+          const spd = Math.hypot(p.vx, p.vy);
+          if (spd > MAX_SPEED) {
+            p.vx = (p.vx / spd) * MAX_SPEED;
+            p.vy = (p.vy / spd) * MAX_SPEED;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+
+          const pad = p.radius + 8;
+          if (p.x < pad) { p.x = pad; p.vx = Math.abs(p.vx) * 0.7; }
+          if (p.x > W - pad) { p.x = W - pad; p.vx = -Math.abs(p.vx) * 0.7; }
+          if (p.y < pad + 72) { p.y = pad + 72; p.vy = Math.abs(p.vy) * 0.7; }
+          if (p.y > H - pad) { p.y = H - pad; p.vy = -Math.abs(p.vy) * 0.7; }
+
+          p.trail.push({ x: p.x, y: p.y });
+          if (p.trail.length > 16) p.trail.shift();
+        });
+
+        // Update floating mines
+        for (const m of mines) {
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          m.rot += m.vRot * dt;
+          if (m.x < m.radius + 10 || m.x > W - m.radius - 10) m.vx *= -1;
+          if (m.y < m.radius + 85 || m.y > H - m.radius - 10) m.vy *= -1;
+
+          // Check collision with P1 & P2
+          if (Math.hypot(p1.x - m.x, p1.y - m.y) < p1.radius + m.radius - 2) {
+            damagePlayer(p1, m);
+          }
+          if (state === 'PLAYING' && Math.hypot(p2.x - m.x, p2.y - m.y) < p2.radius + m.radius - 2) {
+            damagePlayer(p2, m);
+          }
+        }
+
+        // Update crystals & check direct or tether collection
+        for (let i = crystals.length - 1; i >= 0; i--) {
+          const c = crystals[i];
+          c.pulse += dt * 4.5;
+          const d1 = Math.hypot(p1.x - c.x, p1.y - c.y);
+          const d2 = Math.hypot(p2.x - c.x, p2.y - c.y);
+          if (d1 < p1.radius + c.radius + 4) {
+            crystals.splice(i, 1);
+            awardCrystal(c, 1);
+          } else if (d2 < p2.radius + c.radius + 4) {
+            crystals.splice(i, 1);
+            awardCrystal(c, 2);
+          } else {
+            const dtether = distToSegment(c.x, c.y, p1.x, p1.y, p2.x, p2.y);
+            if (dtether < c.radius + 6) {
+              crystals.splice(i, 1);
+              awardCrystal(c, lastTouchId || 0);
+            }
+          }
+        }
+
+        updateHUD();
+      }
+
+      // --- Render ---
+      function render() {
+        ctx.save();
+        if (shake > 0.3) {
+          ctx.translate((Math.random() - 0.5) * shake * 2, (Math.random() - 0.5) * shake * 2);
+        }
+
+        // Deep cyberpunk background
+        ctx.fillStyle = '#05070e';
+        ctx.fillRect(-30, -30, W + 60, H + 60);
+
+        // Glowing perspective grid
+        const gridSize = 48;
+        ctx.strokeStyle = 'rgba(0, 243, 255, 0.055)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += gridSize) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+        }
+        for (let y = 0; y <= H; y += gridSize) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+        }
+        ctx.stroke();
+
+        // Subtle arena center ring
+        ctx.strokeStyle = 'rgba(255, 0, 127, 0.09)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(W / 2, H / 2, Math.min(W, H) * 0.24, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Draw Gravity Tether between P1 and P2
+        if (p1 && p2) {
+          let tetherColor = '#00ffa6';
+          let lineW = 3.5;
+          let glow = 16;
+          if (tetherTension >= 1.0) {
+            const flash = Math.sin(performance.now() * 0.03) > 0;
+            tetherColor = flash ? '#ff1e56' : '#ff6b6b';
+            lineW = 6.5;
+            glow = 30;
+          } else if (tetherTension >= 0.45) {
+            tetherColor = '#ffe600';
+            lineW = 4.8;
+            glow = 22;
+          }
+
+          ctx.save();
+          ctx.strokeStyle = tetherColor;
+          ctx.shadowColor = tetherColor;
+          ctx.shadowBlur = glow;
+          ctx.lineWidth = lineW;
+          ctx.beginPath();
+          if (tetherTension >= 0.8) {
+            // Vibrating electric tether when overloaded
+            const steps = 12;
+            ctx.moveTo(p1.x, p1.y);
+            for (let i = 1; i < steps; i++) {
+              const t = i / steps;
+              const jx = (Math.random() - 0.5) * 10 * tetherTension;
+              const jy = (Math.random() - 0.5) * 10 * tetherTension;
+              ctx.lineTo(p1.x + (p2.x - p1.x) * t + jx, p1.y + (p2.y - p1.y) * t + jy);
+            }
+            ctx.lineTo(p2.x, p2.y);
+          } else {
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+          }
+          ctx.stroke();
+
+          // Bright white inner core of tether
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw Crystals (Golden Energy Gems)
+        for (const c of crystals) {
+          const s = 1 + Math.sin(c.pulse) * 0.16;
+          const r = c.radius * s;
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.pulse * 0.45);
+          ctx.shadowBlur = 20;
+          ctx.shadowColor = '#ffe600';
+          ctx.fillStyle = '#ffe600';
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 1.25);
+          ctx.lineTo(r * 0.9, 0);
+          ctx.lineTo(0, r * 1.25);
+          ctx.lineTo(-r * 0.9, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Red Laser Mines
+        for (const m of mines) {
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate(m.rot);
+          ctx.shadowBlur = 22;
+          ctx.shadowColor = '#ff2a5f';
+          ctx.strokeStyle = '#ff2a5f';
+          ctx.fillStyle = '#1c050d';
+          ctx.lineWidth = 2.5;
+
+          const spikes = 8;
+          ctx.beginPath();
+          for (let i = 0; i < spikes * 2; i++) {
+            const rad = i % 2 === 0 ? m.radius * 1.18 : m.radius * 0.68;
+            const ang = (i * Math.PI) / spikes;
+            if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ff2a5f';
+          ctx.beginPath();
+          ctx.arc(0, 0, m.radius * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Players & Trails
+        [p1, p2].forEach((p) => {
+          if (!p) return;
+          // Trail
+          if (p.trail.length > 1) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(p.trail[0].x, p.trail[0].y);
+            for (let i = 1; i < p.trail.length; i++) ctx.lineTo(p.trail[i].x, p.trail[i].y);
+            ctx.strokeStyle = p.id === 1 ? 'rgba(0, 243, 255, 0.4)' : 'rgba(255, 0, 127, 0.4)';
+            ctx.lineWidth = p.radius * 0.7;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Core
+          ctx.save();
+          if (p.invuln > 0 && Math.floor(p.invuln * 14) % 2 === 0) {
+            ctx.globalAlpha = 0.35;
+          }
+          ctx.shadowBlur = 24;
+          ctx.shadowColor = p.color;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // Draw Particles
+        for (const pt of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = pt.color;
+          ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+          ctx.restore();
+        }
+
+        // Draw Floating Popups
+        for (const pp of popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pp.life / pp.maxLife);
+          ctx.font = 'bold 14px Inter, Noto Sans TC, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = pp.color;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = pp.color;
+          ctx.fillText(pp.text, pp.x, pp.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Main Loop
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      window.onload = function () {
+        resize();
+        requestAnimationFrame(loop);
+      };
+    })();
+  </script>
+</body>
+</html>
